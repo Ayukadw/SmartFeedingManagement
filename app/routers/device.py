@@ -7,13 +7,27 @@ from fastapi import APIRouter, Depends
 from app.core.security import verify_device_token
 from app.schemas.command import ServoCommandAckInput
 from app.schemas.feeding_log import DeviceFeedingLogInput
-from app.services import command_service, device_service, log_service
+from app.schemas.sensor import DeviceTelemetryInput
+from app.services import command_service, device_service, log_service, sensor_service
 
 router = APIRouter(
     prefix="/api/device",
     tags=["ESP32 Device"],
     dependencies=[Depends(verify_device_token)],
 )
+
+
+@router.post("/telemetry")
+def add_device_telemetry(data: DeviceTelemetryInput):
+    """(Perangkat Terautentikasi) Menyimpan telemetri sensor ESP32 Kolam A/B ke Cloud Firestore"""
+    if data.pond_type == "adm":
+        device_service.mark_device_seen(source="local_api")
+    saved = sensor_service.save_telemetry(data)
+    return {
+        "status": "success",
+        "message": f"Telemetri sensor ({saved['pond_type']}) berhasil disimpan di Cloud Firestore",
+        **saved,
+    }
 
 
 @router.post("/feeding-log")

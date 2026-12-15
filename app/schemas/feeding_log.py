@@ -18,6 +18,17 @@ class FeedingLog(BaseModel):
     timestamp: Optional[str] = None
 
 
+class FeedingLogUpdate(BaseModel):
+    """Payload pembaruan log pakan dari Admin Dashboard (endpoint PUT /api/feeding-log/{log_id})"""
+    pond_type: Optional[str] = None
+    target_pakan: Optional[float] = Field(default=None, ge=0.0)
+    jumlah_pakan: Optional[float] = Field(default=None, ge=0.0)
+    durasi_servo: Optional[int] = Field(default=None, ge=0, le=300)
+    status: Optional[str] = None
+    timestamp: Optional[str] = None
+    tanggal: Optional[str] = None
+
+
 class DeviceFeedingLogInput(BaseModel):
     """Payload ketat khusus ESP32 terautentikasi (endpoint POST /api/device/feeding-log)"""
     pond_type: str

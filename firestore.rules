@@ -1,17 +1,357 @@
 rules_version = '2';
+
+// ===============================================================
+// Assumed Data Model
+// ===============================================================
+//
+// Architecture:
+//   - All web dashboard / admin reads and writes go through the FastAPI
+//     backend using the Firebase Admin SDK (which bypasses these rules).
+//   - ESP32 microcontrollers do not use Firebase Client Auth; when the
+//     local FastAPI server is unreachable, they communicate directly with
+//     Cloud Firestore via the HTTPS REST API as a cloud fallback.
+//   - FastAPI Admin SDK seeds `internal_secrets/esp32_auth` with the
+//     shared `device_key` used to authorize ESP32 REST writes.
+//   - CRITICAL: Every collection/document that accepts `device_key` on
+//     write is completely unreadable (`allow read: if false;`) to prevent
+//     `device_key` leakage to external clients.
+//
+// Collection: internal_secrets
+// Document ID: esp32_auth (server-only; unreadable/unwritable by clients)
+// Fields:
+//   - device_key: string (required, non-empty) - shared ESP32 API key
+//
+// Collection: settings
+// Document ID: 'calibration' | 'calibration_kontrol' (single-doc get only)
+// Fields:
+//   - Sensor calibration & feeding schedule parameters (managed by Admin SDK)
+//
+// Collection: control
+// Document ID: 'servo_command' (single-doc get only; managed by Admin SDK)
+// Fields:
+//   - Servo command queue payload (non-sensitive, zero secrets/PII)
+//
+// Collection: control
+// Document ID: 'servo_ack' (write-only for ESP32 via device_key; unreadable)
+// Fields:
+//   - device_key: string (required, 1..256 chars, matches internal_secrets/esp32_auth)
+//   - device_id: string (required, exact: 'esp32-smart-fisheriesB-01')
+//   - command_id: string (required, 8..64 chars)
+//   - status: string (required, enum: 'completed' | 'failed')
+//   - action: string (required, exact: 'none')
+//   - completed_at: timestamp (required, REST timestampValue or server REQUEST_TIME)
+//   - message: string (optional, 0..200 chars)
+//
+// Collection: control
+// Document ID: 'device_status' (write-only for ESP32 via device_key; unreadable)
+// Fields:
+//   - device_key: string (required, 1..256 chars, matches internal_secrets/esp32_auth)
+//   - device_id: string (required, exact: 'esp32-smart-fisheriesB-01')
+//   - last_seen: timestamp (required, REST timestampValue or server REQUEST_TIME)
+//   - ip: string (required, 0..45 chars)
+//   - rssi: int (required, -120..0)
+//   - uptime_sec: int (optional, >= 0)
+//   - mqtt_connected: bool (required)
+//   - source: string (required, exact: 'firestore_cloud')
+//
+// Collection: feeding_logs
+// Document ID: {docId} (8..64 chars; append-only create for ESP32; unreadable)
+// Fields:
+//   - device_key: string (required, 1..256 chars, matches internal_secrets/esp32_auth)
+//   - event_id: string (required, must equal {docId})
+//   - pond_type: string (required, exact: 'adm')
+//   - target_pakan: number (required, 0..5000)
+//   - jumlah_pakan: number (required, 0..5000)
+//   - durasi_servo: int (required, 0..120)
+//   - status: string (required, enum: 'Berhasil' | 'Gagal')
+//   - suhu: number (required, 0..60)
+//   - do: number (required, 0..25)
+//   - ph: number (required, 0..14)
+//   - tds: number (required, 0..10000)
+//   - timestamp: timestamp (required, REST timestampValue or server REQUEST_TIME)
+//   - source: string (required, exact: 'esp32_cloud')
+//   - recorded_by: string (required, exact: 'esp32-smart-fisheriesB-01')
+//
+// Collection: sensor_latest
+// Document ID: {pondId} ('adm' | 'kontrol'; write-only for ESP32 via device_key; unreadable)
+// Fields:
+//   - device_key: string (required, 1..256 chars, matches internal_secrets/esp32_auth)
+//   - pond_type: string (required, must equal {pondId})
+//   - device_id: string (required, 'esp32-smart-fisheriesB-01' for 'adm', 'esp32-smart-fisheriesA-01' for 'kontrol')
+//   - suhu: number (required, 0..60)
+//   - do: number (required, 0..25)
+//   - ph: number (required, 0..14)
+//   - tds: number (required, 0..10000)
+//   - v_ph: number (required, 0..5)
+//   - v_tds: number (required, 0..5)
+//   - timestamp: string (required, 19..35 chars)
+//   - source: string (required, exact: 'esp32_cloud')
+//   - updated_at: timestamp (required, REST timestampValue or server REQUEST_TIME)
+//
+// Collection: sensor_history_daily
+// Document ID: {bucketId} ('^(adm|kontrol)_[0-9]{4}-[0-9]{2}-[0-9]{2}$'; write-only for ESP32 via device_key; unreadable)
+// Fields:
+//   - device_key: string (required, 1..256 chars, matches internal_secrets/esp32_auth)
+//   - pond_type: string (required, enum: 'adm' | 'kontrol')
+//   - date: string (required, '^[0-9]{4}-[0-9]{2}-[0-9]{2}$', bucketId == pond_type + '_' + date)
+//   - readings: map (required, size <= 1500)
+//   - updated_at: timestamp (required, REST timestampValue or server REQUEST_TIME)
+//
+// ===============================================================
+
 service cloud.firestore {
   match /databases/{database}/documents {
-    // Izinkan pembacaan publik (read-only) hanya pada dokumen kalibrasi (settings/calibration & settings/calibration_kontrol)
-    // agar perangkat ESP32 di kolam selalu dapat menyinkronkan parameter kalibrasi terbaru langsung dari Cloud Firestore
-    // meskipun IP laptop berubah atau backend lokal sedang tidak satu jaringan. Penulisan tetap wajib melalui FastAPI Admin.
-    match /settings/{docId} {
-      allow read: if true;
-      allow write: if false;
+
+    // ===============================================================
+    // Helper Functions
+    // ===============================================================
+
+    // Ensure the written document contains only explicitly permitted fields.
+    function hasOnlyAllowedFields(fields) {
+      return request.resource.data.keys().hasOnly(fields);
     }
 
-    // Sesuai Tahap 6 & Tahap 9 Checklist:
-    // Menolak semua akses klien langsung (Web Client SDK, Mobile SDK, direct REST tanpa Firebase Admin).
-    // Seluruh operasi pembacaan dan penulisan wajib melalui FastAPI Backend yang terotentikasi via Firebase Admin SDK.
+    // Ensure all mandatory fields are present in the resulting document.
+    function hasRequiredFields(fields) {
+      return request.resource.data.keys().hasAll(fields);
+    }
+
+    // Validate an optional string field with strict length bounds.
+    function isValidOptionalString(field, minLen, maxLen) {
+      return !(field in request.resource.data) ||
+             (request.resource.data[field] is string &&
+              request.resource.data[field].size() >= minLen &&
+              request.resource.data[field].size() <= maxLen);
+    }
+
+    // Validate a numeric field (int or float) within an inclusive range.
+    function isNumberInRange(val, minVal, maxVal) {
+      return val is number && val >= minVal && val <= maxVal;
+    }
+
+    // Validate an integer field within an inclusive range.
+    function isIntInRange(val, minVal, maxVal) {
+      return val is int && val >= minVal && val <= maxVal;
+    }
+
+    // Compare candidate key against the server-seeded secret document.
+    // Must only be called after verifying exists(...) on the secret path.
+    function matchesStoredDeviceKey(candidateKey) {
+      let secretDoc = get(/databases/$(database)/documents/internal_secrets/esp32_auth);
+      return secretDoc.data is map &&
+             'device_key' in secretDoc.data &&
+             secretDoc.data.device_key is string &&
+             secretDoc.data.device_key.size() > 0 &&
+             candidateKey == secretDoc.data.device_key;
+    }
+
+    // Validate the ESP32 shared device_key before authorizing a cloud write.
+    // Cheap local type/size checks short-circuit before hitting exists()/get().
+    function hasValidDeviceKey(data) {
+      return 'device_key' in data &&
+             data.device_key is string &&
+             data.device_key.size() > 0 &&
+             data.device_key.size() <= 256 &&
+             exists(/databases/$(database)/documents/internal_secrets/esp32_auth) &&
+             matchesStoredDeviceKey(data.device_key);
+    }
+
+    // ===============================================================
+    // Domain Validators (Applied on both create and update)
+    // ===============================================================
+
+    function isValidServoAck(data) {
+      return hasOnlyAllowedFields([
+               'device_key', 'device_id', 'command_id', 'status',
+               'action', 'completed_at', 'message'
+             ]) &&
+             hasRequiredFields([
+               'device_key', 'device_id', 'command_id', 'status',
+               'action', 'completed_at'
+             ]) &&
+             data.device_id is string &&
+             data.device_id == 'esp32-smart-fisheriesB-01' &&
+             data.command_id is string &&
+             data.command_id.size() >= 8 &&
+             data.command_id.size() <= 64 &&
+             data.status is string &&
+             data.status in ['completed', 'failed'] &&
+             data.action is string &&
+             data.action == 'none' &&
+             data.completed_at is timestamp &&
+             isValidOptionalString('message', 0, 200);
+    }
+
+    function isValidDeviceStatus(data) {
+      return hasOnlyAllowedFields([
+               'device_key', 'device_id', 'last_seen', 'ip',
+               'rssi', 'uptime_sec', 'mqtt_connected', 'source'
+             ]) &&
+             hasRequiredFields([
+               'device_key', 'device_id', 'last_seen', 'ip',
+               'rssi', 'mqtt_connected', 'source'
+             ]) &&
+             data.device_id is string &&
+             data.device_id == 'esp32-smart-fisheriesB-01' &&
+             data.last_seen is timestamp &&
+             data.ip is string &&
+             data.ip.size() <= 45 &&
+             isIntInRange(data.rssi, -120, 0) &&
+             (!('uptime_sec' in data) || (data.uptime_sec is int && data.uptime_sec >= 0)) &&
+             data.mqtt_connected is bool &&
+             data.source is string &&
+             data.source == 'firestore_cloud';
+    }
+
+    function isValidFeedingLog(docId, data) {
+      return docId is string &&
+             docId.size() >= 8 &&
+             docId.size() <= 64 &&
+             hasOnlyAllowedFields([
+               'device_key', 'event_id', 'pond_type', 'target_pakan',
+               'jumlah_pakan', 'durasi_servo', 'status', 'suhu',
+               'do', 'ph', 'tds', 'timestamp', 'source', 'recorded_by'
+             ]) &&
+             hasRequiredFields([
+               'device_key', 'event_id', 'pond_type', 'target_pakan',
+               'jumlah_pakan', 'durasi_servo', 'status', 'suhu',
+               'do', 'ph', 'tds', 'timestamp', 'source', 'recorded_by'
+             ]) &&
+             data.event_id is string &&
+             data.event_id == docId &&
+             data.pond_type is string &&
+             data.pond_type == 'adm' &&
+             data.source is string &&
+             data.source == 'esp32_cloud' &&
+             data.recorded_by is string &&
+             data.recorded_by == 'esp32-smart-fisheriesB-01' &&
+             data.status is string &&
+             data.status in ['Berhasil', 'Gagal'] &&
+             isIntInRange(data.durasi_servo, 0, 120) &&
+             isNumberInRange(data.jumlah_pakan, 0, 5000) &&
+             isNumberInRange(data.target_pakan, 0, 5000) &&
+             isNumberInRange(data.suhu, 0, 60) &&
+             isNumberInRange(data['do'], 0, 25) &&
+             isNumberInRange(data.ph, 0, 14) &&
+             isNumberInRange(data.tds, 0, 10000) &&
+             data.timestamp is timestamp;
+    }
+
+    function isValidSensorLatest(pondId, data) {
+      return hasOnlyAllowedFields([
+               'device_key', 'pond_type', 'device_id', 'suhu', 'do',
+               'ph', 'tds', 'v_ph', 'v_tds', 'timestamp', 'source',
+               'updated_at'
+             ]) &&
+             hasRequiredFields([
+               'device_key', 'pond_type', 'device_id', 'suhu', 'do',
+               'ph', 'tds', 'v_ph', 'v_tds', 'timestamp', 'source',
+               'updated_at'
+             ]) &&
+             data.pond_type is string &&
+             data.pond_type == pondId &&
+             data.device_id is string &&
+             data.device_id in ['esp32-smart-fisheriesA-01', 'esp32-smart-fisheriesB-01'] &&
+             ((pondId == 'adm' && data.device_id == 'esp32-smart-fisheriesB-01') ||
+              (pondId == 'kontrol' && data.device_id == 'esp32-smart-fisheriesA-01')) &&
+             isNumberInRange(data.suhu, 0, 60) &&
+             isNumberInRange(data['do'], 0, 25) &&
+             isNumberInRange(data.ph, 0, 14) &&
+             isNumberInRange(data.tds, 0, 10000) &&
+             isNumberInRange(data.v_ph, 0, 5) &&
+             isNumberInRange(data.v_tds, 0, 5) &&
+             data.timestamp is string &&
+             data.timestamp.size() >= 19 &&
+             data.timestamp.size() <= 35 &&
+             data.source is string &&
+             data.source == 'esp32_cloud' &&
+             data.updated_at is timestamp;
+    }
+
+    function isValidSensorHistoryBucket(bucketId, data) {
+      return hasOnlyAllowedFields([
+               'device_key', 'pond_type', 'date', 'readings', 'updated_at'
+             ]) &&
+             hasRequiredFields([
+               'device_key', 'pond_type', 'date', 'readings', 'updated_at'
+             ]) &&
+             data.pond_type is string &&
+             data.pond_type in ['adm', 'kontrol'] &&
+             data.date is string &&
+             data.date.matches('^[0-9]{4}-[0-9]{2}-[0-9]{2}$') &&
+             bucketId == data.pond_type + '_' + data.date &&
+             data.readings is map &&
+             data.readings.size() <= 1500 &&
+             data.updated_at is timestamp;
+    }
+
+    // ===============================================================
+    // Collection Rules
+    // ===============================================================
+
+    // 1. Server-only secrets (used internally via exists()/get() only).
+    match /internal_secrets/{docId} {
+      allow read, write: if false;
+    }
+
+    // 2. Calibration settings: allow single-doc GET for ESP32 Kolam A & B only.
+    match /settings/{docId} {
+      allow get: if docId in ['calibration', 'calibration_kontrol'];
+      allow list, write: if false;
+    }
+
+    // 3. Servo command queue: read-only single-doc polling for ESP32.
+    //    Written exclusively by FastAPI Admin SDK; must contain no secrets/PII.
+    match /control/servo_command {
+      allow get: if true;
+      allow list, write: if false;
+    }
+
+    // 4. Servo command acknowledgment: write-only for ESP32 with valid device_key.
+    //    CRITICAL: Completely unreadable to prevent device_key leakage.
+    match /control/servo_ack {
+      allow read: if false;
+      allow create, update: if hasValidDeviceKey(request.resource.data) &&
+                               isValidServoAck(request.resource.data);
+      allow delete: if false;
+    }
+
+    // 5. Device cloud heartbeat/status: write-only for ESP32 with valid device_key.
+    //    CRITICAL: Completely unreadable to prevent device_key leakage.
+    match /control/device_status {
+      allow read: if false;
+      allow create, update: if hasValidDeviceKey(request.resource.data) &&
+                               isValidDeviceStatus(request.resource.data);
+      allow delete: if false;
+    }
+
+    // 6. Feeding logs: append-only create for ESP32 cloud fallback with valid device_key.
+    //    CRITICAL: Completely unreadable/immutable to prevent device_key leakage or tampering.
+    match /feeding_logs/{docId} {
+      allow read, update, delete: if false;
+      allow create: if hasValidDeviceKey(request.resource.data) &&
+                       isValidFeedingLog(docId, request.resource.data);
+    }
+
+    // 7. Latest sensor telemetry snapshot: write-only for ESP32 with valid device_key.
+    //    CRITICAL: Completely unreadable to prevent device_key leakage; Backend Admin SDK reads/deletes.
+    match /sensor_latest/{pondId} {
+      allow read, delete: if false;
+      allow create, update: if pondId in ['adm', 'kontrol'] &&
+                               hasValidDeviceKey(request.resource.data) &&
+                               isValidSensorLatest(pondId, request.resource.data);
+    }
+
+    // 8. Daily sensor history buckets: write-only merge/upsert for ESP32 with valid device_key.
+    //    CRITICAL: Completely unreadable to prevent device_key leakage; Backend Admin SDK reads/deletes.
+    match /sensor_history_daily/{bucketId} {
+      allow read, delete: if false;
+      allow create, update: if bucketId.matches('^(adm|kontrol)_[0-9]{4}-[0-9]{2}-[0-9]{2}$') &&
+                               hasValidDeviceKey(request.resource.data) &&
+                               isValidSensorHistoryBucket(bucketId, request.resource.data);
+    }
+
+    // 9. Default deny catch-all for all other collections and subcollections.
     match /{document=**} {
       allow read, write: if false;
     }

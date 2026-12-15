@@ -15,15 +15,16 @@ def set_command(cmd: ServoCommand, admin: dict = Depends(get_current_admin)):
 
 @router.get("")
 def get_command():
-    """(ESP32 / Publik) Membaca perintah servo terkini dari memori antrean"""
-    device_service.mark_device_seen()
-    return command_service.get_current_command()
+    """(ESP32 / Publik) Membaca perintah servo terkini dari antrean (sinkron Firestore)"""
+    device_service.mark_device_seen(source="local_api")
+    return command_service.get_current_command(force_refresh=True)
 
 
 @router.post("/clear")
 def clear_command(caller: dict = Depends(get_caller_admin_or_device)):
     """(Admin / Device) Mengosongkan antrean perintah servo"""
-    device_service.mark_device_seen()
+    if caller.get("role") == "device":
+        device_service.mark_device_seen(source="local_api")
     command_service.clear_command()
     return {"status": "success"}
 

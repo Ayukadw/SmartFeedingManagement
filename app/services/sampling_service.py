@@ -47,45 +47,80 @@ def _parse_range(tgl_mulai: str, tgl_akhir: str):
     return t_start, t_end
 
 
-def _sum_adm_feed_in_range(t_start: datetime, t_end: datetime) -> float:
-    """Total pakan ADM yang berhasil dalam rentang [t_start, t_end)"""
+_FEED_SUM_FIELDS = ["pond_type", "status", "jumlah_pakan", "timestamp"]
+
+
+def _accumulate_adm_docs(docs, t_start: datetime = None, t_end: datetime = None) -> float:
+    """Menjumlahkan `jumlah_pakan` dari iterator dokumen feeding_logs yang lolos filter ADM, status, dan rentang waktu."""
     total_pakan = 0.0
     seen_ids = set()
-    try:
-        for doc in db.collection(COL_FEEDING_LOGS).stream():
-            d = doc.to_dict()
-            if not _is_adm(d.get("pond_type", "")):
-                continue
-            if doc.id in seen_ids:
-                continue
-            if d.get("status") not in _SUCCESS_STATUSES:
-                continue
+    for doc in docs:
+        if doc.id in seen_ids:
+            continue
+        d = doc.to_dict() or {}
+        if not _is_adm(d.get("pond_type", "")):
+            continue
+        if d.get("status") not in _SUCCESS_STATUSES:
+            continue
+        if t_start is not None and t_end is not None:
             ts = d.get("timestamp")
             if not ts:
                 continue
             dt = _to_datetime(ts)
-            if dt is None:
+            if dt is None or not (t_start <= dt < t_end):
                 continue
-            # Rentang [t_start, t_end) (awal inklusif, akhir eksklusif)
-            if t_start <= dt < t_end:
-                seen_ids.add(doc.id)
-                total_pakan += float(d.get("jumlah_pakan", 0.0))
+        seen_ids.add(doc.id)
+        total_pakan += float(d.get("jumlah_pakan", 0.0))
+    return total_pakan
+
+
+def _sum_adm_feed_in_range(t_start: datetime, t_end: datetime) -> float:
+    """
+    Total pakan ADM yang berhasil dalam rentang [t_start, t_end).
+    Menggunakan filter terindeks + proyeksi `.select(...)` agar tidak menarik field sensor
+    yang tidak dibutuhkan dan menghindari full collection scan.
+    """
+    col = db.collection(COL_FEEDING_LOGS)
+    try:
+        # 1. Query optimal: filter pond_type + rentang timestamp (memakai composite index) + proyeksi field
+        docs = (
+            col.where("pond_type", "==", "adm")
+            .where("timestamp", ">=", t_start)
+            .where("timestamp", "<", t_end)
+            .select(_FEED_SUM_FIELDS)
+            .stream()
+        )
+        return _accumulate_adm_docs(docs, t_start, t_end)
+    except Exception as idx_err:
+        print(f"[FIRESTORE FCR COMPOSITE INDEX FALLBACK]: {idx_err}")
+
+    try:
+        # 2. Fallback terindeks otomatis: filter rentang timestamp (single-field index bawaan) + proyeksi field
+        docs = (
+            col.where("timestamp", ">=", t_start)
+            .where("timestamp", "<", t_end)
+            .select(_FEED_SUM_FIELDS)
+            .stream()
+        )
+        return _accumulate_adm_docs(docs, t_start, t_end)
     except Exception as fe:
         print(f"[FIRESTORE FCR QUERY ERROR]: {fe}")
-    return total_pakan
+    return 0.0
 
 
 def _sum_adm_feed_all() -> float:
-    """Total pakan dari seluruh log ADM yang berhasil"""
-    total_pakan = 0.0
+    """Total pakan dari seluruh log ADM yang berhasil menggunakan filter pond_type + proyeksi field."""
+    col = db.collection(COL_FEEDING_LOGS)
     try:
-        for doc in db.collection(COL_FEEDING_LOGS).stream():
-            d = doc.to_dict()
-            if _is_adm(d.get("pond_type", "")) and d.get("status") in _SUCCESS_STATUSES:
-                total_pakan += float(d.get("jumlah_pakan", 0.0))
+        docs = (
+            col.where("pond_type", "==", "adm")
+            .select(["pond_type", "status", "jumlah_pakan"])
+            .stream()
+        )
+        return _accumulate_adm_docs(docs)
     except Exception as fe:
         print(f"[FIRESTORE FCR ALL LOGS ERROR]: {fe}")
-    return total_pakan
+    return 0.0
 
 
 def hitung_fcr_otomatis(data: SamplingInput):
@@ -190,7 +225,7 @@ def save_sampling(data: SamplingInput, created_by: str, sampling_id: str = None)
 
     try:
         # Bersihkan dokumen lama pada minggu & kolam yang sama jika memiliki ID berbeda
-        for existing in db.collection(COL_SAMPLING_FCR).where("minggu_ke", "==", data.minggu_ke).stream():
+        for existing in db.collection(COL_SAMPLING_FCR).where("minggu_ke", "==", data.minggu_ke).select(["kolam"]).stream():
             ex_dict = existing.to_dict() or {}
             if _is_adm(ex_dict.get("kolam", "")) == is_target_adm and existing.id != doc_id:
                 db.collection(COL_SAMPLING_FCR).document(existing.id).delete()

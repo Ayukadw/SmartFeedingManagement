@@ -18,11 +18,35 @@ if not firebase_admin._apps:
 
 db = firestore.client()
 
-# Nama koleksi / dokumen Firestore (satu sumber kebenaran)
+# Nama koleksi / dokumen Firestore (satu sumber kebenaran — 100% Firebase)
 COL_SETTINGS = "settings"
 DOC_CALIBRATION = "calibration"
 DOC_CALIBRATION_KONTROL = "calibration_kontrol"
 COL_CONTROL = "control"
 DOC_SERVO_COMMAND = "servo_command"
+DOC_SERVO_ACK = "servo_ack"
+DOC_DEVICE_STATUS = "device_status"
+COL_INTERNAL_SECRETS = "internal_secrets"
+DOC_ESP32_AUTH = "esp32_auth"
 COL_FEEDING_LOGS = "feeding_logs"
 COL_SAMPLING_FCR = "sampling_fcr"
+COL_SENSOR_LATEST = "sensor_latest"
+COL_SENSOR_HISTORY_DAILY = "sensor_history_daily"
+
+
+def sync_esp32_auth_secret() -> None:
+    """
+    Menyinkronkan kunci perangkat ESP32 ke dokumen server-only `internal_secrets/esp32_auth`
+    agar Firestore Security Rules dapat memverifikasi heartbeat/ACK dari ESP32 lintas jaringan.
+    """
+    try:
+        db.collection(COL_INTERNAL_SECRETS).document(DOC_ESP32_AUTH).set(
+            {
+                "device_key": settings.DEVICE_API_KEY,
+                "updated_at": firestore.SERVER_TIMESTAMP,
+            },
+            merge=True,
+            timeout=8.0,
+        )
+    except Exception as e:
+        print(f"[FIRESTORE SYNC ESP32 AUTH ERROR]: {e}")

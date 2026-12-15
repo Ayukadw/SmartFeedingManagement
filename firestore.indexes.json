@@ -1,0 +1,38 @@
+{
+  "indexes": [
+    {
+      "collectionGroup": "feeding_logs",
+      "queryScope": "COLLECTION",
+      "fields": [
+        { "fieldPath": "pond_type", "order": "ASCENDING" },
+        { "fieldPath": "timestamp", "order": "ASCENDING" }
+      ]
+    },
+    {
+      "collectionGroup": "feeding_logs",
+      "queryScope": "COLLECTION",
+      "fields": [
+        { "fieldPath": "pond_type", "order": "ASCENDING" },
+        { "fieldPath": "timestamp", "order": "DESCENDING" }
+      ]
+    },
+    {
+      "collectionGroup": "feeding_logs",
+      "queryScope": "COLLECTION",
+      "fields": [
+        { "fieldPath": "status", "order": "ASCENDING" },
+        { "fieldPath": "timestamp", "order": "DESCENDING" }
+      ]
+    },
+    {
+      "collectionGroup": "feeding_logs",
+      "queryScope": "COLLECTION",
+      "fields": [
+        { "fieldPath": "pond_type", "order": "ASCENDING" },
+        { "fieldPath": "status", "order": "ASCENDING" },
+        { "fieldPath": "timestamp", "order": "DESCENDING" }
+      ]
+    }
+  ],
+  "fieldOverrides": []
+}
