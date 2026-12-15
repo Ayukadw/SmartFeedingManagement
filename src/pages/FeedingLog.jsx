@@ -16,7 +16,7 @@ import {
 import dayjs from 'dayjs';
 import api, { getCachedData, invalidateCache } from '../api';
 import { TIME_ZONE, parseUtc, formatDateTimeWita, dateKeyWita } from '../utils/time';
-import { getStableLogKey, saveFeedingLogEdit, markFeedingLogDeleted, isControlPondType } from '../utils/feedingLogStorage';
+import { getStableLogKey, saveFeedingLogEdit, clearFeedingLogEdit, markFeedingLogDeleted, isControlPondType } from '../utils/feedingLogStorage';
 import { EmptyState, ErrorState } from '../components/SystemStates';
 
 const { Text } = Typography;
@@ -74,9 +74,15 @@ const downloadBlob = (blob, fileName) => {
 };
 
 const FeedingLog = () => {
+    const cachedInit = getCachedData('/api/feeding-log');
     const [loading, setLoading] = useState(false);
+    const [loadingMore, setLoadingMore] = useState(false);
     const [fetchError, setFetchError] = useState(null);
-    const [logData, setLogData] = useState(() => getCachedData('/api/feeding-log')?.data || []);
+    const [logData, setLogData] = useState(() => cachedInit?.data || []);
+    const [pagination, setPagination] = useState(() => ({
+        hasMore: Boolean(cachedInit?.pagination?.has_more),
+        nextCursor: cachedInit?.pagination?.next_cursor || null,
+    }));
     const [exporting, setExporting] = useState(null);
     const [detailModalOpen, setDetailModalOpen] = useState(false);
     const [editModalOpen, setEditModalOpen] = useState(false);
@@ -96,6 +102,10 @@ const FeedingLog = () => {
             setLoading(false);
             if (response.data.status === 'success') {
                 setLogData(Array.isArray(response.data.data) ? response.data.data : []);
+                setPagination({
+                    hasMore: Boolean(response.data.pagination?.has_more),
+                    nextCursor: response.data.pagination?.next_cursor || null,
+                });
                 if (showToast) message.success('Data riwayat pakan berhasil diperbarui.');
             } else {
                 setFetchError('Server tidak mengembalikan daftar log pakan.');
@@ -106,14 +116,49 @@ const FeedingLog = () => {
         }
     }, []);
 
+    const handleLoadMore = useCallback(async () => {
+        if (!pagination.hasMore || !pagination.nextCursor || loadingMore) return;
+        setLoadingMore(true);
+        try {
+            const response = await api.get('/api/feeding-log', {
+                params: { limit: 100, cursor: pagination.nextCursor },
+                forceRefresh: true,
+            });
+            if (response.data.status === 'success') {
+                const nextItems = Array.isArray(response.data.data) ? response.data.data : [];
+                setLogData((prev) => {
+                    const seen = new Set(prev.map((row) => getStableLogKey(row)));
+                    const uniqueNext = nextItems.filter((row) => !seen.has(getStableLogKey(row)));
+                    return [...prev, ...uniqueNext];
+                });
+                setPagination({
+                    hasMore: Boolean(response.data.pagination?.has_more),
+                    nextCursor: response.data.pagination?.next_cursor || null,
+                });
+                if (nextItems.length > 0) {
+                    message.success(`Berhasil memuat ${nextItems.length} riwayat log tambahan.`);
+                }
+            }
+        } catch {
+            message.error('Gagal memuat data riwayat yang lebih lama.');
+        } finally {
+            setLoadingMore(false);
+        }
+    }, [pagination, loadingMore]);
+
     const handleOpenEditModal = (record) => {
         setSelectedRecord(record);
         const dt = getItemDate(record);
+        const rawTarget = record?.targetPakan ?? record?.target_pakan;
+        const parsedTarget =
+            rawTarget !== undefined && rawTarget !== null && rawTarget !== '—' && rawTarget !== '-'
+                ? parseFloat(String(rawTarget).replace('%', '').trim())
+                : undefined;
         editForm.setFieldsValue({
             tanggal: dt ? dayjs(dt) : dayjs(),
             pondType: isControlPondType(record?.pondType) ? 'kontrol' : 'adm',
             jumlahPakan: Number(record?.jumlahPakan) || 0,
-            targetPakan: record?.targetPakan !== undefined && record?.targetPakan !== '—' ? Number(record.targetPakan) : undefined,
+            targetPakan: !isNaN(parsedTarget) ? parsedTarget : undefined,
             durasi: record?.durasi !== undefined && record?.durasi !== '—' ? Number(record.durasi) : undefined,
             status: record?.status === 'Gagal' ? 'Gagal' : 'Berhasil',
         });
@@ -124,33 +169,105 @@ const FeedingLog = () => {
         try {
             const values = await editForm.validateFields();
             if (!selectedRecord) return;
+
+            const logKey = getStableLogKey(selectedRecord);
+            const docId = selectedRecord.id || logKey;
             const dateObj = values.tanggal?.toDate ? values.tanggal.toDate() : new Date(values.tanggal);
             const dateKey = dateKeyWita(dateObj);
-            const pondLabel = values.pondType === 'kontrol' ? 'Kolam A (Kontrol)' : 'Kolam B (Perlakuan - ADM)';
-            saveFeedingLogEdit(selectedRecord, {
-                dateKey,
-                pondType: pondLabel,
-                jumlahPakan: Number(values.jumlahPakan),
-                targetPakan: values.targetPakan !== undefined && values.targetPakan !== null ? Number(values.targetPakan) : undefined,
-                durasi: values.durasi !== undefined && values.durasi !== null ? Number(values.durasi) : undefined,
+            const isKontrol = values.pondType === 'kontrol';
+            const pondLabel = isKontrol ? 'Kontrol (Timer)' : 'Perlakuan (ADM)';
+
+            // Pertahankan jam asli jika tanggal tidak berubah, atau gunakan 12:00 WITA (04:00 UTC) jika tanggal diubah
+            const origDate = getItemDate(selectedRecord);
+            const origDateKey = origDate ? dateKeyWita(origDate) : null;
+            const timestampIso =
+                origDate && origDateKey === dateKey
+                    ? origDate.toISOString()
+                    : `${dateKey}T04:00:00.000Z`;
+
+            const backendPayload = {
+                pond_type: isKontrol ? 'kontrol' : 'adm',
+                jumlah_pakan: Number(values.jumlahPakan),
+                target_pakan: values.targetPakan !== undefined && values.targetPakan !== null ? Number(values.targetPakan) : undefined,
+                durasi_servo: values.durasi !== undefined && values.durasi !== null ? Math.round(Number(values.durasi)) : undefined,
                 status: values.status || 'Berhasil',
-            });
+                tanggal: dateKey,
+                timestamp: timestampIso,
+            };
+
+            let updatedOnServer = false;
+            try {
+                await api.put(`/api/feeding-log/${encodeURIComponent(docId)}`, backendPayload);
+                updatedOnServer = true;
+                clearFeedingLogEdit(logKey);
+            } catch {
+                // Fallback ke override lokal jika backend belum mendukung PUT atau sedang offline
+                saveFeedingLogEdit(logKey, {
+                    tanggal: dateKey,
+                    timestamp_iso: timestampIso,
+                    pond_type: isKontrol ? 'kontrol' : 'adm',
+                    pondType: pondLabel,
+                    jumlah_pakan: Number(values.jumlahPakan),
+                    jumlahPakan: Number(values.jumlahPakan),
+                    target_pakan: backendPayload.target_pakan,
+                    targetPakan:
+                        backendPayload.target_pakan !== undefined
+                            ? isKontrol
+                                ? '-'
+                                : `${backendPayload.target_pakan}%`
+                            : undefined,
+                    durasi_servo: backendPayload.durasi_servo,
+                    durasi: backendPayload.durasi_servo,
+                    status: backendPayload.status,
+                });
+            }
+
             invalidateCache('/api/feeding-log');
             setEditModalOpen(false);
-            message.success('Log pemberian pakan berhasil diperbarui.');
-            await fetchLogs(false);
+            message.success(
+                updatedOnServer
+                    ? 'Log pemberian pakan berhasil diperbarui di Firestore.'
+                    : 'Log pemberian pakan berhasil diperbarui.'
+            );
+            const res = await api.get('/api/feeding-log', { forceRefresh: true });
+            if (res.data?.status === 'success') {
+                setLogData(Array.isArray(res.data.data) ? res.data.data : []);
+            }
         } catch {
             // validasi form
         }
     };
 
     const handleDeleteLog = async (record) => {
-        markFeedingLogDeleted(record);
+        const logKey = getStableLogKey(record);
+        const docId = record?.id || logKey;
+
+        let deletedOnServer = false;
+        try {
+            await api.delete(`/api/feeding-log/${encodeURIComponent(docId)}`);
+            deletedOnServer = true;
+        } catch {
+            // Jika gagal di server (misal belum restart atau log lokal), tetap tandai terhapus secara lokal
+        }
+
+        markFeedingLogDeleted(logKey);
         invalidateCache('/api/feeding-log');
+        setLogData((prev) => prev.filter((item) => getStableLogKey(item) !== logKey));
         setDetailModalOpen(false);
         setEditModalOpen(false);
-        message.success('Log pemberian pakan berhasil dihapus.');
-        await fetchLogs(false);
+        message.success(
+            deletedOnServer
+                ? 'Log pemberian pakan berhasil dihapus dari Firestore.'
+                : 'Log pemberian pakan berhasil dihapus.'
+        );
+        try {
+            const res = await api.get('/api/feeding-log', { forceRefresh: true });
+            if (res.data?.status === 'success') {
+                setLogData(Array.isArray(res.data.data) ? res.data.data : []);
+            }
+        } catch {
+            // Data lokal sudah difilter langsung di state
+        }
     };
 
     useEffect(() => {
@@ -523,19 +640,32 @@ const FeedingLog = () => {
                         onAction={period === 'today' ? () => setPeriod('all') : undefined}
                     />
                 ) : (
-                    <Table
-                        columns={columns}
-                        dataSource={filteredData}
-                        rowKey={(row) => getStableLogKey(row)}
-                        loading={loading}
-                        size="small"
-                        pagination={{
-                            pageSize: 10,
-                            showSizeChanger: true,
-                            showTotal: (total, range) => `${range[0]}–${range[1]} dari ${total} log`,
-                        }}
-                        scroll={{ x: 860 }}
-                    />
+                    <>
+                        <Table
+                            columns={columns}
+                            dataSource={filteredData}
+                            rowKey={(row) => getStableLogKey(row)}
+                            loading={loading}
+                            size="small"
+                            pagination={{
+                                pageSize: 10,
+                                showSizeChanger: true,
+                                showTotal: (total, range) => `${range[0]}–${range[1]} dari ${total} log`,
+                            }}
+                            scroll={{ x: 860 }}
+                        />
+                        {pagination.hasMore && (
+                            <div style={{ display: 'flex', justifyContent: 'center', marginTop: 14 }}>
+                                <Button
+                                    onClick={handleLoadMore}
+                                    loading={loadingMore}
+                                    icon={<SyncOutlined spin={loadingMore} />}
+                                >
+                                    Muat Riwayat Lebih Lama ({logData.length} termuat)
+                                </Button>
+                            </div>
+                        )}
+                    </>
                 )}
             </Card>
 

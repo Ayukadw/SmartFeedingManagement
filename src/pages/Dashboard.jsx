@@ -1,4 +1,4 @@
-import { useState, useEffect, useRef, useCallback } from 'react';
+import { useState, useEffect, useRef, useCallback, useMemo, memo } from 'react';
 import { Card, Row, Col, Typography, Badge, Space, Button, InputNumber, message, Tooltip, Tag } from 'antd';
 import {
     ThunderboltOutlined,
@@ -85,49 +85,51 @@ const evaluateParamStatus = (key, rawVal) => {
     return { status: 'success', text: `Optimal (${bounds.label})` };
 };
 
-// Komponen Grafik Parameter Individual
-const MiniChart = ({ title, data, color = '#4649e5', unit = '', loading = false }) => {
+// Komponen Grafik Parameter Individual (di-memo agar polling status servo & input form tidak me-render ulang grafik)
+const MiniChart = memo(({ title, data, color = '#4a74a7', unit = '', loading = false }) => {
     const latest = data.length ? data[data.length - 1].value : null;
 
-    const values = data.map((d) => d.value);
-    const minVal = values.length ? Math.min(...values) : 0;
-    const maxVal = values.length ? Math.max(...values) : 10;
-    const isConstant = minVal === maxVal;
+    const config = useMemo(() => {
+        const values = data.map((d) => d.value);
+        const minVal = values.length ? Math.min(...values) : 0;
+        const maxVal = values.length ? Math.max(...values) : 10;
+        const isConstant = minVal === maxVal;
 
-    const config = {
-        data,
-        xField: 'time',
-        yField: 'value',
-        shapeField: 'smooth',
-        height: 165,
-        autoFit: true,
-        style: { stroke: color, lineWidth: 2 },
-        scale: {
-            y: isConstant
-                ? { domain: [Math.max(0, minVal - 2), minVal + 2], nice: true }
-                : { nice: true, zero: false },
-        },
-        axis: {
-            x: {
-                title: false,
-                tickCount: 5,
-                labelFormatter: (d) => formatJamWita(d),
-                labelFontSize: 10,
-                labelFill: '#5b5e8d',
+        return {
+            data,
+            xField: 'time',
+            yField: 'value',
+            shapeField: 'smooth',
+            height: 170,
+            autoFit: true,
+            style: { stroke: color, lineWidth: 2 },
+            scale: {
+                y: isConstant
+                    ? { domain: [Math.max(0, minVal - 2), minVal + 2], nice: true }
+                    : { nice: true, zero: false },
             },
-            y: {
-                title: false,
-                labelFontSize: 10,
-                labelFill: '#5b5e8d',
-                gridStroke: '#e4e6f5',
-                gridLineDash: [3, 3],
+            axis: {
+                x: {
+                    title: false,
+                    tickCount: 5,
+                    labelFormatter: (d) => formatJamWita(d),
+                    labelFontSize: 10,
+                    labelFill: '#4f6680',
+                },
+                y: {
+                    title: false,
+                    labelFontSize: 10,
+                    labelFill: '#4f6680',
+                    gridStroke: '#d5e2ee',
+                    gridLineDash: [3, 3],
+                },
             },
-        },
-        tooltip: {
-            title: (d) => `${formatJamWita(d?.time || d)} WITA`,
-            items: [{ channel: 'y', name: title, valueFormatter: (v) => `${v} ${unit}`.trim() }],
-        },
-    };
+            tooltip: {
+                title: (d) => `${formatJamWita(d?.time || d)} WITA`,
+                items: [{ channel: 'y', name: title, valueFormatter: (v) => `${v} ${unit}`.trim() }],
+            },
+        };
+    }, [data, color, title, unit]);
 
     return (
         <div className="sf-chart-box">
@@ -148,11 +150,11 @@ const MiniChart = ({ title, data, color = '#4649e5', unit = '', loading = false 
             )}
         </div>
     );
-};
+});
 
 // Komponen Kartu Sensor Minimalis Enterprise
-const SensorCard = ({ paramKey, title, value, unit }) => {
-    const evalInfo = evaluateParamStatus(paramKey, value);
+const SensorCard = memo(({ paramKey, title, value, unit }) => {
+    const evalInfo = useMemo(() => evaluateParamStatus(paramKey, value), [paramKey, value]);
     return (
         <div className="sf-metric-card">
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 8 }}>
@@ -168,7 +170,7 @@ const SensorCard = ({ paramKey, title, value, unit }) => {
             />
         </div>
     );
-};
+});
 
 const Dashboard = () => {
     const [pondType, setPondType] = useState('adm');
@@ -535,9 +537,9 @@ const Dashboard = () => {
             />
 
             {/* BAGIAN 0: PEMILIHAN KOLAM & INDIKATOR KESEGARAN DATA */}
-            <Card styles={{ body: { padding: '14px 20px' } }}>
-                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 12 }}>
-                    <div role="tablist" aria-label="Pemilihan Kolam" style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+            <Card className="sf-pond-toolbar-card">
+                <div className="sf-pond-toolbar">
+                    <div role="tablist" aria-label="Pemilihan Kolam" className="sf-pond-toolbar__tabs">
                         {POND_TABS.map((tab) => {
                             const isActive = pondType === tab.key;
                             return (
@@ -554,8 +556,8 @@ const Dashboard = () => {
                         })}
                     </div>
 
-                    <Space size="small" wrap>
-                        <Tag style={{ margin: 0 }}>
+                    <div className="sf-pond-toolbar__meta">
+                        <Tag>
                             Dataset: <span className="sf-mono">{activePondMeta.datasetId}</span>
                         </Tag>
                         <DataFreshnessBadge
@@ -573,7 +575,7 @@ const Dashboard = () => {
                         >
                             Segarkan
                         </Button>
-                    </Space>
+                    </div>
                 </div>
             </Card>
 
@@ -682,7 +684,7 @@ const Dashboard = () => {
                                                     className={`sf-dot ${dotClass}`}
                                                     style={isEmpty ? { backgroundColor: '#94a3b8' } : undefined}
                                                 />
-                                                <span style={{ color: '#1b1c4b', fontWeight: 600 }}>{m.label}:</span>
+                                                <span style={{ color: '#081426', fontWeight: 600 }}>{m.label}:</span>
                                                 <span style={{ fontWeight: 700 }}>{m.val}</span>
                                             </span>
                                         );
@@ -856,13 +858,13 @@ const Dashboard = () => {
                 title={
                     <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 8 }}>
                         <span>Tren Kualitas Air 24 Jam Terakhir — {activePondMeta.label}</span>
-                        <Tag style={{ margin: 0 }}>Sumber: Raspberry Pi Gateway</Tag>
+                        <Tag style={{ margin: 0 }}>Sumber: Cloud Firestore (Firebase)</Tag>
                     </div>
                 }
             >
-                <Row gutter={[16, 16]}>
+                <Row gutter={[20, 20]}>
                     <Col xs={24} md={12}>
-                        <MiniChart title="Suhu Air (°C)" data={chartData.suhu} color="#4649e5" unit="°C" loading={loadingChart} />
+                        <MiniChart title="Suhu Air (°C)" data={chartData.suhu} color="#4a74a7" unit="°C" loading={loadingChart} />
                     </Col>
                     <Col xs={24} md={12}>
                         <MiniChart title="Dissolved Oxygen / DO (mg/L)" data={chartData.do} color="#059669" unit="mg/L" loading={loadingChart} />
@@ -871,7 +873,7 @@ const Dashboard = () => {
                         <MiniChart title="Derajat Keasaman (pH)" data={chartData.ph} color="#d97706" unit="" loading={loadingChart} />
                     </Col>
                     <Col xs={24} md={12}>
-                        <MiniChart title="Total Padatan Terlarut / TDS (ppm)" data={chartData.tds} color="#3032a3" unit="ppm" loading={loadingChart} />
+                        <MiniChart title="Total Padatan Terlarut / TDS (ppm)" data={chartData.tds} color="#142a44" unit="ppm" loading={loadingChart} />
                     </Col>
                 </Row>
             </Card>

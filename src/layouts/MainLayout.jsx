@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useState, useEffect } from 'react';
 import { Layout, Menu, Typography, Space, Button, Drawer, Grid, message, Tooltip } from 'antd';
 import {
     AppstoreOutlined,
@@ -11,7 +11,7 @@ import {
     CompassOutlined,
 } from '@ant-design/icons';
 import { Outlet, useNavigate, useLocation } from 'react-router-dom';
-import { isAuthenticated, logoutAdmin } from '../api';
+import { isAuthenticated, logoutAdmin, prefetchAdminData } from '../api';
 import { OfflineBanner, NotificationBell, confirmAction } from '../components/SystemStates';
 
 const { Header, Sider, Content } = Layout;
@@ -23,10 +23,10 @@ const SIDER_COLLAPSED_WIDTH = 72;
 const HEADER_HEIGHT = 64;
 
 const PAGE_TITLES = {
-    '/dashboard': { title: 'Operational Telemetry & Control', subtitle: 'Pemantauan kualitas air real-time dan kendali aktuator kolam' },
-    '/feeding-log': { title: 'Feeding Audit Trail', subtitle: 'Rekam jejak keputusan pemberian pakan dan ekspor laporan penelitian' },
-    '/analysis': { title: 'Scientific & BI Evaluation', subtitle: 'Analisis komparatif Kolam B (ADM) vs Kolam A (Kontrol) dan evaluasi FCR' },
-    '/settings': { title: 'Sensor Calibration & Schedule', subtitle: 'Konfigurasi parameter kalibrasi sensor dan jadwal pakan otomatis' },
+    '/dashboard': { title: 'Monitoring & Kendali Kolam', subtitle: 'Pemantauan kualitas air real-time dan kendali aktuator servo' },
+    '/feeding-log': { title: 'Riwayat Pemberian Pakan', subtitle: 'Rekam jejak keputusan pemberian pakan dan ekspor laporan penelitian' },
+    '/analysis': { title: 'Analisis Komparatif & FCR', subtitle: 'Perbandingan Kolam B (ADM) vs Kolam A (Kontrol) dan evaluasi rasio konversi pakan' },
+    '/settings': { title: 'Kalibrasi Sensor & Jadwal', subtitle: 'Pengaturan parameter kalibrasi sensor dan jadwal pakan otomatis' },
 };
 
 const MainLayout = () => {
@@ -40,13 +40,19 @@ const MainLayout = () => {
     const location = useLocation();
     const isLoggedIn = isAuthenticated();
 
+    useEffect(() => {
+        if (isLoggedIn) {
+            prefetchAdminData();
+        }
+    }, [isLoggedIn]);
+
     const siderWidth = isDesktop ? (collapsed ? SIDER_COLLAPSED_WIDTH : SIDER_EXPANDED_WIDTH) : 0;
 
     const menuItems = [
         { key: '/dashboard', icon: <AppstoreOutlined />, label: 'Dashboard' },
-        { key: '/feeding-log', icon: <UnorderedListOutlined />, label: 'Feeding Log' },
-        { key: '/analysis', icon: <LineChartOutlined />, label: 'Analysis & FCR' },
-        { key: '/settings', icon: <SettingOutlined />, label: 'Settings' },
+        { key: '/feeding-log', icon: <UnorderedListOutlined />, label: 'Riwayat Pakan' },
+        { key: '/analysis', icon: <LineChartOutlined />, label: 'Analisis & FCR' },
+        { key: '/settings', icon: <SettingOutlined />, label: 'Kalibrasi & Jadwal' },
         { type: 'divider' },
         { key: '/', icon: <GlobalOutlined />, label: 'Ringkasan Publik' },
     ];
@@ -92,7 +98,7 @@ const MainLayout = () => {
                     width: 34,
                     height: 34,
                     borderRadius: 8,
-                    background: 'linear-gradient(135deg, #4649e5 0%, #3032a3 100%)',
+                    background: 'linear-gradient(135deg, #4a74a7 0%, #142a44 100%)',
                     display: 'flex',
                     alignItems: 'center',
                     justifyContent: 'center',
@@ -107,7 +113,7 @@ const MainLayout = () => {
                         SMART FEEDER
                     </Text>
                     <Text style={{ fontSize: 11, color: 'var(--text-muted)', display: 'block' }}>
-                        Aquaculture BI v2.0
+                        Manajemen Pakan ADM
                     </Text>
                 </div>
             )}
@@ -260,8 +266,8 @@ const MainLayout = () => {
                     {/* MAIN WORKSPACE CONTENT */}
                     <Content
                         style={{
-                            padding: isDesktop ? '24px' : '16px',
-                            maxWidth: 1440,
+                            padding: isDesktop ? '28px 32px' : '16px',
+                            maxWidth: 1400,
                             width: '100%',
                             margin: '0 auto',
                             minWidth: 0,

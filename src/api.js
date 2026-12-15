@@ -18,6 +18,18 @@ const CACHE_PREFIX = 'sf_cache_v1:';
 const memoryCache = new Map();
 const inFlightRequests = new Map();
 
+// Bangun kunci cache deterministik yang turut menyertakan query params (mis. ?hours=168 atau ?cursor=...)
+export const buildCacheKey = (url, params) => {
+    if (!url) return '';
+    if (!params || typeof params !== 'object') return url;
+    const entries = Object.entries(params)
+        .filter(([, v]) => v !== undefined && v !== null && v !== '')
+        .sort(([a], [b]) => a.localeCompare(b));
+    if (!entries.length) return url;
+    const qs = new URLSearchParams(entries.map(([k, v]) => [k, String(v)])).toString();
+    return url.includes('?') ? `${url}&${qs}` : `${url}?${qs}`;
+};
+
 // Batas waktu maksimal request agar loading tidak pernah melebihi 3 detik
 const DEFAULT_TIMEOUT_MS = 2800;
 
@@ -177,31 +189,32 @@ const getCacheTtl = (url = '') => {
 const api = {
     get: async (url, config = {}) => {
         const forceRefresh = Boolean(config?.forceRefresh);
-        const ttl = getCacheTtl(url);
-        const memEntry = memoryCache.get(url);
-        const cachedData = getCachedData(url);
+        const cacheKey = buildCacheKey(url, config?.params);
+        const ttl = getCacheTtl(cacheKey);
+        const memEntry = memoryCache.get(cacheKey);
+        const cachedData = getCachedData(cacheKey);
 
         // Jika data di cache masih segar (dalam rentang TTL) dan tidak dipaksa refresh, kembalikan instan (0ms)
         if (!forceRefresh && memEntry && Date.now() - memEntry.timestamp < ttl) {
-            return { data: transformPayloadIfNeeded(url, memEntry.data), status: 200, fromCache: true };
+            return { data: transformPayloadIfNeeded(cacheKey, memEntry.data), status: 200, fromCache: true };
         }
 
-        // Gunakan kembali request yang sedang berjalan untuk URL yang sama (deduplikasi)
-        let networkPromise = inFlightRequests.get(url);
+        // Gunakan kembali request yang sedang berjalan untuk URL + params yang sama (deduplikasi)
+        let networkPromise = inFlightRequests.get(cacheKey);
         if (!networkPromise) {
             networkPromise = rawAxios
                 .get(url, { timeout: DEFAULT_TIMEOUT_MS, ...config })
                 .then((res) => {
                     if (res?.data) {
-                        setCachedData(url, res.data);
-                        return { ...res, data: transformPayloadIfNeeded(url, res.data) };
+                        setCachedData(cacheKey, res.data);
+                        return { ...res, data: transformPayloadIfNeeded(cacheKey, res.data) };
                     }
                     return res;
                 })
                 .finally(() => {
-                    inFlightRequests.delete(url);
+                    inFlightRequests.delete(cacheKey);
                 });
-            inFlightRequests.set(url, networkPromise);
+            inFlightRequests.set(cacheKey, networkPromise);
         }
 
         // Jika sudah ada data di cache namun stale, batasi tunggu jaringan maks 1.2 detik
@@ -263,16 +276,29 @@ const api = {
 };
 
 /**
- * Prefetch endpoint utama di latar belakang agar perpindahan antar halaman instan (< 0.1 detik)
+ * Prefetch khusus halaman publik (ringan, hanya endpoint yang tampil di LandingPage)
  */
-export const prefetchAppData = () => {
+export const prefetchPublicData = () => {
     const endpoints = [
         '/api/dashboard/adm',
         '/api/dashboard/kontrol',
-        '/api/sensor/history/adm',
-        '/api/sensor/history/kontrol',
         '/api/feeding-log',
         '/api/sampling',
+    ];
+    endpoints.forEach((ep) => {
+        if (!getCachedData(ep)) {
+            api.get(ep).catch(() => { });
+        }
+    });
+};
+
+/**
+ * Prefetch data panel admin (dipanggil hanya setelah admin masuk ke MainLayout)
+ */
+export const prefetchAdminData = () => {
+    const endpoints = [
+        '/api/sensor/history/adm',
+        '/api/sensor/history/kontrol',
         '/api/calibration/adm',
         '/api/calibration/kontrol',
     ];
@@ -282,5 +308,10 @@ export const prefetchAppData = () => {
         }
     });
 };
+
+/**
+ * Alias kompatibilitas: jalankan prefetch publik saja agar halaman awal tidak terbebani endpoint admin
+ */
+export const prefetchAppData = prefetchPublicData;
 
 export default api;

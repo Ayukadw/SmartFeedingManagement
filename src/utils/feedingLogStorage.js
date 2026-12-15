@@ -48,13 +48,18 @@ export const loadFeedingLogOverrides = () => {
     try {
         const raw = localStorage.getItem(LOG_OVERRIDES_STORAGE_KEY);
         const parsed = raw ? JSON.parse(raw) : {};
-        const edits = parsed.edits && typeof parsed.edits === 'object' ? parsed.edits : {};
-        const deleted = Array.isArray(parsed.deleted) ? parsed.deleted : [];
+        const rawEdits = parsed.edits && typeof parsed.edits === 'object' ? parsed.edits : {};
+        const edits = Object.fromEntries(
+            Object.entries(rawEdits).filter(([k]) => k && k !== '[object Object]')
+        );
+        const deleted = Array.isArray(parsed.deleted)
+            ? parsed.deleted.filter((k) => typeof k === 'string' && k && k !== '[object Object]')
+            : [];
         const localLogs = Array.isArray(parsed.localLogs) ? parsed.localLogs : [];
 
         // Gabungkan legacy date overrides ke dalam edits
         Object.entries(legacyDates).forEach(([k, dateStr]) => {
-            if (k && dateStr && !edits[k]?.tanggal) {
+            if (k && k !== '[object Object]' && dateStr && !edits[k]?.tanggal) {
                 edits[k] = { ...(edits[k] || {}), tanggal: dateStr };
             }
         });
@@ -80,22 +85,33 @@ const writeFeedingLogOverrides = (state) => {
     }
 };
 
+const normalizeLogKey = (logKeyOrItem) => {
+    if (!logKeyOrItem) return '';
+    if (typeof logKeyOrItem === 'object') return getStableLogKey(logKeyOrItem);
+    return String(logKeyOrItem);
+};
+
 /**
- * Simpan atau perbarui override atribut untuk sebuah log berdasarkan kuncinya
+ * Simpan atau perbarui override atribut untuk sebuah log berdasarkan kuncinya (atau objek item)
  */
-export const saveFeedingLogEdit = (logKey, patch = {}) => {
+export const saveFeedingLogEdit = (logKeyOrItem, patch = {}) => {
+    const logKey = normalizeLogKey(logKeyOrItem);
     if (!logKey) return;
+    const normalizedPatch = { ...patch };
+    if (normalizedPatch.dateKey && !normalizedPatch.tanggal) {
+        normalizedPatch.tanggal = normalizedPatch.dateKey;
+    }
     const state = loadFeedingLogOverrides();
     state.edits[logKey] = {
         ...(state.edits[logKey] || {}),
-        ...patch,
+        ...normalizedPatch,
         updatedAt: new Date().toISOString(),
     };
-    if (patch.tanggal) {
+    if (normalizedPatch.tanggal) {
         try {
             const rawLegacy = localStorage.getItem(LEGACY_DATE_OVERRIDE_KEY);
             const legacy = rawLegacy ? JSON.parse(rawLegacy) : {};
-            legacy[logKey] = patch.tanggal;
+            legacy[logKey] = normalizedPatch.tanggal;
             localStorage.setItem(LEGACY_DATE_OVERRIDE_KEY, JSON.stringify(legacy));
         } catch {
             // Abaikan
@@ -104,7 +120,7 @@ export const saveFeedingLogEdit = (logKey, patch = {}) => {
     // Jika log ini ada di localLogs, perbarui juga langsung
     state.localLogs = state.localLogs.map((item) => {
         if (getStableLogKey(item) === logKey) {
-            return { ...item, ...patch };
+            return { ...item, ...normalizedPatch };
         }
         return item;
     });
@@ -112,13 +128,30 @@ export const saveFeedingLogEdit = (logKey, patch = {}) => {
 };
 
 /**
+ * Hapus override lokal setelah perubahan berhasil disimpan ke server Firestore
+ */
+export const clearFeedingLogEdit = (logKeyOrItem) => {
+    const logKey = normalizeLogKey(logKeyOrItem);
+    if (!logKey) return;
+    const state = loadFeedingLogOverrides();
+    if (state.edits[logKey]) {
+        delete state.edits[logKey];
+        writeFeedingLogOverrides(state);
+    }
+};
+
+/**
  * Tandai sebuah log sebagai dihapus (agar tidak muncul lagi di tabel maupun perhitungan pakan)
  */
-export const markFeedingLogDeleted = (logKey) => {
+export const markFeedingLogDeleted = (logKeyOrItem) => {
+    const logKey = normalizeLogKey(logKeyOrItem);
     if (!logKey) return;
     const state = loadFeedingLogOverrides();
     if (!state.deleted.includes(logKey)) {
         state.deleted.push(logKey);
+    }
+    if (state.edits[logKey]) {
+        delete state.edits[logKey];
     }
     state.localLogs = state.localLogs.filter((item) => getStableLogKey(item) !== logKey);
     writeFeedingLogOverrides(state);

@@ -308,7 +308,7 @@ const Settings = () => {
                 </div>
             </Card>
 
-            {/* BANNER STATUS SINKRONISASI TELEMETRI RASPI & CLOUD FIRESTORE */}
+            {/* BANNER STATUS SINKRONISASI TELEMETRI CLOUD FIRESTORE */}
             <div
                 className={`sf-status-banner ${rawVoltage.is_telemetry_synced ? 'sf-status-banner-success' : 'sf-status-banner-info'}`}
                 style={{
@@ -321,16 +321,16 @@ const Settings = () => {
                 ) : (
                     <InfoCircleOutlined className="sf-status-icon" style={{ color: 'var(--brand-600)', fontSize: 18 }} />
                 )}
-                <div style={{ color: rawVoltage.is_telemetry_synced ? '#065f46' : '#1e1b4b', fontSize: 13, lineHeight: '20px' }}>
+                <div style={{ color: rawVoltage.is_telemetry_synced ? '#065f46' : '#142a44', fontSize: 13, lineHeight: '20px' }}>
                     <strong>Sinkronisasi Kalibrasi Dua Jalur (FastAPI Lokal & Cloud Firestore) — {activePondMeta.label}:</strong>{' '}
                     Perubahan parameter disimpan ke Cloud Firestore (<span className="sf-mono">{activePondMeta.docName}</span>) dan otomatis ditarik oleh ESP32 baik melalui FastAPI lokal maupun langsung dari Cloud Firestore REST API setiap siklus pembacaan.{' '}
                     {rawVoltage.is_telemetry_synced ? (
                         <strong style={{ color: '#047857' }}>
-                            Paket telemetri terakhir di Raspi Gateway sudah menggunakan parameter kalibrasi terbaru.
+                            Paket telemetri terakhir di Cloud Firestore sudah menggunakan parameter kalibrasi terbaru.
                         </strong>
                     ) : (
                         <span>
-                            Paket telemetri terakhir di Raspi (<span className="sf-mono">pH={rawVoltage.raw_ph}, TDS={rawVoltage.raw_tds} ppm, Suhu={rawVoltage.raw_suhu}°C</span>) akan diperbarui pada siklus pengiriman 5 menit berikutnya setelah ESP32 menyinkronkan konfigurasi ini.
+                            Paket telemetri terakhir di Cloud Firestore (<span className="sf-mono">pH={rawVoltage.raw_ph}, TDS={rawVoltage.raw_tds} ppm, Suhu={rawVoltage.raw_suhu}°C</span>) akan diperbarui pada siklus pengiriman 5 menit berikutnya setelah ESP32 menyinkronkan konfigurasi ini.
                         </span>
                     )}
                 </div>
@@ -354,7 +354,7 @@ const Settings = () => {
                                 </Col>
                                 <Col span={8}>
                                     <Statistic
-                                        title="Telemetri Raspi"
+                                        title="Telemetri Firestore"
                                         value={rawVoltage.raw_ph}
                                         precision={2}
                                         valueStyle={{ fontSize: 18, color: 'var(--text-secondary)' }}
@@ -439,7 +439,7 @@ const Settings = () => {
                                 </Col>
                                 <Col span={8}>
                                     <Statistic
-                                        title="Telemetri Raspi"
+                                        title="Telemetri Firestore"
                                         value={rawVoltage.raw_tds}
                                         precision={0}
                                         suffix="ppm"
@@ -472,7 +472,7 @@ const Settings = () => {
                             <Row gutter={12} style={{ marginBottom: 12 }}>
                                 <Col span={12}>
                                     <Statistic
-                                        title="Suhu di Telemetri Raspi"
+                                        title="Suhu di Telemetri Firestore"
                                         value={rawVoltage.raw_suhu}
                                         precision={1}
                                         suffix="°C"

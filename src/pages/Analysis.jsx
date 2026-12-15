@@ -1,4 +1,4 @@
-import { useState, useEffect, useMemo, useCallback } from 'react';
+import { useState, useEffect, useMemo, useCallback, memo } from 'react';
 import {
     Card, Row, Col, Typography, Divider, Statistic, Space,
     Form, Select, InputNumber, Button, Table, message, Spin, Tag, Tooltip, DatePicker, Segmented, Popconfirm
@@ -29,7 +29,7 @@ const { Option } = Select;
 // Konsisten di seluruh aplikasi: Kolam A = Kontrol (Timer), Kolam B = Perlakuan (ADM)
 const LABEL_KONTROL = 'Kolam A — Kontrol (Timer)';
 const LABEL_ADM = 'Kolam B — Perlakuan (ADM)';
-const COLOR_ADM = '#4649e5';
+const COLOR_ADM = '#4a74a7';
 const COLOR_KONTROL = '#d97706';
 
 // Rentang normal kualitas air
@@ -239,46 +239,49 @@ const fcrColumns = [
     },
 ];
 
-// --- 2. KOMPONEN CHART GARIS GANDA ---
-const MiniDualLineChart = ({ data, title, unit = '', latestAdm, latestKontrol, isMultiDay = false }) => {
-    const config = {
-        data,
-        xField: 'time',
-        yField: 'value',
-        colorField: 'type',
-        shapeField: 'smooth',
-        height: 165,
-        autoFit: true,
-        legend: false,
-        scale: {
-            color: { domain: [LABEL_ADM, LABEL_KONTROL], range: [COLOR_ADM, COLOR_KONTROL] },
-            y: { nice: true, zero: false },
-        },
-        style: {
-            lineWidth: 2,
-        },
-        axis: {
-            x: {
-                title: false,
-                tickCount: 5,
-                labelFormatter: (d) => {
-                    const dt = new Date(d);
-                    if (isNaN(dt.getTime())) return d;
-                    if (isMultiDay) {
-                        return `${dt.getDate()}/${dt.getMonth() + 1}`;
-                    }
-                    return formatJam(dt);
-                },
-                labelFontSize: 10,
-                labelFill: '#5b5e8d',
+// --- 2. KOMPONEN CHART GARIS GANDA (di-memo untuk mencegah re-render saat form/state lain berubah) ---
+const MiniDualLineChart = memo(({ data, title, unit = '', latestAdm, latestKontrol, isMultiDay = false }) => {
+    const config = useMemo(
+        () => ({
+            data,
+            xField: 'time',
+            yField: 'value',
+            colorField: 'type',
+            shapeField: 'smooth',
+            height: 165,
+            autoFit: true,
+            legend: false,
+            scale: {
+                color: { domain: [LABEL_ADM, LABEL_KONTROL], range: [COLOR_ADM, COLOR_KONTROL] },
+                y: { nice: true, zero: false },
             },
-            y: { title: false, labelFontSize: 10, labelFill: '#5b5e8d', gridStroke: '#e4e6f5', gridLineDash: [3, 3] },
-        },
-        tooltip: {
-            title: (d) => (isMultiDay ? `${formatDateTimeWita(d.time)} WITA` : `${formatJam(d.time)} WITA`),
-            items: [(d) => ({ name: d.type, value: `${d.value} ${unit}`.trim() })],
-        },
-    };
+            style: {
+                lineWidth: 2,
+            },
+            axis: {
+                x: {
+                    title: false,
+                    tickCount: 5,
+                    labelFormatter: (d) => {
+                        const dt = new Date(d);
+                        if (isNaN(dt.getTime())) return d;
+                        if (isMultiDay) {
+                            return `${dt.getDate()}/${dt.getMonth() + 1}`;
+                        }
+                        return formatJam(dt);
+                    },
+                    labelFontSize: 10,
+                    labelFill: '#4f6680',
+                },
+                y: { title: false, labelFontSize: 10, labelFill: '#4f6680', gridStroke: '#d5e2ee', gridLineDash: [3, 3] },
+            },
+            tooltip: {
+                title: (d) => (isMultiDay ? `${formatDateTimeWita(d.time)} WITA` : `${formatJam(d.time)} WITA`),
+                items: [(d) => ({ name: d.type, value: `${d.value} ${unit}`.trim() })],
+            },
+        }),
+        [data, unit, isMultiDay]
+    );
     return (
         <div className="sf-chart-box">
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'baseline', marginBottom: 6, gap: 4 }}>
@@ -303,7 +306,40 @@ const MiniDualLineChart = ({ data, title, unit = '', latestAdm, latestKontrol, i
             )}
         </div>
     );
-};
+});
+
+// Komponen Grafik Akumulasi Pakan Harian (di-memo agar input form FCR/log tidak memicu render ulang grafik)
+const FeedAccumulationChart = memo(({ data }) => {
+    const config = useMemo(
+        () => ({
+            data,
+            xField: 'day',
+            yField: 'value',
+            colorField: 'type',
+            height: 260,
+            autoFit: true,
+            scale: {
+                color: { domain: [LABEL_ADM, LABEL_KONTROL], range: [COLOR_ADM, COLOR_KONTROL] },
+                y: { nice: true, zero: true },
+            },
+            style: {
+                lineWidth: 2,
+            },
+            point: { sizeField: 3 },
+            legend: { color: { position: 'top', layout: { justifyContent: 'center' } } },
+            axis: {
+                x: { title: false, labelFontSize: 10, labelFill: '#4f6680', labelAutoHide: true, labelAutoRotate: false },
+                y: { title: false, labelFontSize: 10, labelFill: '#4f6680', gridStroke: '#d5e2ee', gridLineDash: [3, 3] },
+            },
+            tooltip: {
+                title: (d) => `Tanggal ${d.day}`,
+                items: [(d) => ({ name: d.type, value: `${formatNumber(d.value, 1)} g` })],
+            },
+        }),
+        [data]
+    );
+    return <Line {...config} />;
+});
 
 // Helper pengelompokan data FCR dari respons /api/sampling (Mencakup Biomassa Mati / D & referensi item asli untuk Edit)
 const parseSamplingRows = (rawData) => {
@@ -1257,7 +1293,7 @@ const Analysis = () => {
                     ) : (
                         <InfoCircleOutlined style={{ color: 'var(--brand-600)', fontSize: 18, flexShrink: 0 }} />
                     )}
-                    <div style={{ color: waterInsight.type === 'success' ? '#065f46' : waterInsight.type === 'warning' ? '#92400e' : '#1e1b4b', fontSize: 13, lineHeight: '20px' }}>
+                    <div style={{ color: waterInsight.type === 'success' ? '#065f46' : waterInsight.type === 'warning' ? '#92400e' : '#142a44', fontSize: 13, lineHeight: '20px' }}>
                         {waterInsight.node || waterInsight.text}
                     </div>
                 </div>
@@ -1274,31 +1310,7 @@ const Analysis = () => {
                             </div>
                             <Spin spinning={loadingFeed}>
                                 {feedChartData.length ? (
-                                    <Line
-                                        data={feedChartData}
-                                        xField="day"
-                                        yField="value"
-                                        colorField="type"
-                                        height={260}
-                                        autoFit
-                                        scale={{
-                                            color: { domain: [LABEL_ADM, LABEL_KONTROL], range: [COLOR_ADM, COLOR_KONTROL] },
-                                            y: { nice: true, zero: true },
-                                        }}
-                                        style={{
-                                            lineWidth: 2,
-                                        }}
-                                        point={{ sizeField: 3 }}
-                                        legend={{ color: { position: 'top', layout: { justifyContent: 'center' } } }}
-                                        axis={{
-                                            x: { title: false, labelFontSize: 10, labelFill: '#5b5e8d', labelAutoHide: true, labelAutoRotate: false },
-                                            y: { title: false, labelFontSize: 10, labelFill: '#5b5e8d', gridStroke: '#e4e6f5', gridLineDash: [3, 3] },
-                                        }}
-                                        tooltip={{
-                                            title: (d) => `Tanggal ${d.day}`,
-                                            items: [(d) => ({ name: d.type, value: `${formatNumber(d.value, 1)} g` })],
-                                        }}
-                                    />
+                                    <FeedAccumulationChart data={feedChartData} />
                                 ) : (
                                     <EmptyState
                                         height={260}
@@ -1322,7 +1334,7 @@ const Analysis = () => {
                             }}
                         >
                             <InfoCircleOutlined style={{ color: 'var(--brand-600)', fontSize: 18, flexShrink: 0 }} />
-                            <div style={{ color: '#1e1b4b', fontSize: 13, lineHeight: '20px' }}>
+                            <div style={{ color: '#142a44', fontSize: 13, lineHeight: '20px' }}>
                                 {feedSummary.days ? (
                                     <>
                                         Pakan <b style={{ color: COLOR_ADM }}>Kolam B (ADM)</b> berfluktuasi antara <b>{formatNumber(feedSummary.minAdm, 1)}–{formatNumber(feedSummary.maxAdm, 1)} g/hari</b> mengikuti kualitas air, sedangkan <b style={{ color: COLOR_KONTROL }}>Kolam A (Kontrol)</b> tercatat <b>{formatNumber(feedSummary.minKontrol, 1)}–{formatNumber(feedSummary.maxKontrol, 1)} g/hari</b> dari input aktual harian.
@@ -1585,7 +1597,7 @@ const Analysis = () => {
                                                             borderRadius: 6,
                                                             cursor: 'pointer',
                                                             fontSize: 12,
-                                                            background: isSelected ? 'var(--brand-50, #eeeeff)' : 'var(--bg-surface)',
+                                                            background: isSelected ? 'var(--brand-50, #edf4fa)' : 'var(--bg-surface)',
                                                             border: isSelected ? `1px solid ${COLOR_ADM}` : '1px solid var(--border-subtle)',
                                                         }}
                                                     >
@@ -1845,7 +1857,7 @@ const Analysis = () => {
                                                         background: 'var(--status-info-bg)',
                                                         border: '1px solid var(--status-info-border)',
                                                         fontSize: 12,
-                                                        color: '#1e1b4b',
+                                                        color: '#142a44',
                                                         lineHeight: '18px',
                                                     }}
                                                 >

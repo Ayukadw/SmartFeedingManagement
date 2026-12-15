@@ -395,7 +395,7 @@ const LandingPage = () => {
                                 width: 36,
                                 height: 36,
                                 borderRadius: 8,
-                                background: 'linear-gradient(135deg, #4649e5 0%, #3032a3 100%)',
+                                background: 'linear-gradient(135deg, #4a74a7 0%, #142a44 100%)',
                                 display: 'flex',
                                 alignItems: 'center',
                                 justifyContent: 'center',
@@ -803,7 +803,7 @@ const LandingPage = () => {
                                                     ? Math.min(100, Math.round((feedStats.totalAdm / Math.max(feedStats.totalAdm, feedStats.totalKontrol)) * 100))
                                                     : 100
                                             }
-                                            strokeColor="#4649e5"
+                                            strokeColor="#4a74a7"
                                             showInfo={false}
                                         />
                                     </div>

@@ -1,50 +1,49 @@
 /* ==========================================================================
-   SMART FEEDER AQUACULTURE — ENTERPRISE SAAS & SCIENTIFIC BI DESIGN SYSTEM
-   Principle: Clarity over Decoration, Data over Visual Noise, Decision over Overload
-   Color Palette: Enterprise Indigo (#eeeeff – #1b1c4b)
+   SMART FEEDER WEB MANAGEMENT — DEEP MARINE BLUE PALETTE
+   Palet Utama: #DCEAF7 (Ice), #4A74A7 (Marine), #142A44 (Navy), #081426 (Midnight)
    ========================================================================== */
 
 :root {
-  /* 1. BRAND INDIGO PALETTE (50 – 950) */
-  --brand-50: #eeeeff;
-  --brand-100: #e0e1ff;
-  --brand-200: #c7c8fe;
-  --brand-300: #a5a7fc;
-  --brand-400: #8184f8;
-  --brand-500: #6366f1;
-  --brand-600: #4649e5;
-  --brand-700: #383bca;
-  --brand-800: #3032a3;
-  --brand-900: #2e3081;
-  --brand-950: #1b1c4b;
+  /* 1. BRAND MARINE BLUE PALETTE (50 – 950) */
+  --brand-50: #f2f7fc;
+  --brand-100: #dceaf7;
+  --brand-200: #b8d3ee;
+  --brand-300: #8fb5dc;
+  --brand-400: #6b94c2;
+  --brand-500: #4a74a7;
+  --brand-600: #4a74a7;
+  --brand-700: #385c8a;
+  --brand-800: #142a44;
+  --brand-900: #142a44;
+  --brand-950: #081426;
 
-  /* 2. SURFACE & BORDER TOKENS */
-  --bg-canvas: #f8f9fe;
+  /* 2. SURFACE & BORDER TOKENS (Clean Ice-Blue Neutral) */
+  --bg-canvas: #f4f8fb;
   --bg-surface: #ffffff;
-  --bg-subtle: #f3f4fb;
-  --bg-muted: #e5e7f5;
+  --bg-subtle: #edf4fa;
+  --bg-muted: #dceaf7;
   --bg-elevated: #ffffff;
 
-  --border-subtle: #e4e6f5;
-  --border-default: #cbd0ea;
-  --border-strong: #8184f8;
-  --border-focus: #4649e5;
+  --border-subtle: #d5e2ee;
+  --border-default: #b8cce0;
+  --border-strong: #4a74a7;
+  --border-focus: #4a74a7;
 
   /* 3. TYPOGRAPHY COLORS (WCAG AA/AAA Compliant) */
-  --text-primary: #1b1c4b;
-  --text-secondary: #2e3081;
-  --text-muted: #5b5e8d;
-  --text-disabled: #9ba0c6;
+  --text-primary: #081426;
+  --text-secondary: #142a44;
+  --text-muted: #4f6680;
+  --text-disabled: #8fa3b8;
   --text-inverse: #ffffff;
 
-  /* 4. SCIENTIFIC DATA SERIES & BRAND ACCENTS */
-  --color-adm: #4649e5;          /* Kolam B — Perlakuan (ADM): Indigo 600 */
-  --color-adm-hover: #383bca;    /* Indigo 700 */
-  --color-adm-bg: #eeeeff;       /* Indigo 50 */
-  --color-adm-border: #c7c8fe;   /* Indigo 200 */
+  /* 4. SCIENTIFIC DATA SERIES & POND IDENTITY */
+  --color-adm: #4a74a7;          /* Kolam B — Perlakuan (ADM): Marine Blue */
+  --color-adm-hover: #385c8a;
+  --color-adm-bg: #edf4fa;
+  --color-adm-border: #b8d3ee;
 
   --color-kontrol: #475569;      /* Kolam A — Kontrol (Timer): Scientific Slate */
-  --color-kontrol-chart: #d97706;/* Kontras grafik untuk Kolam A (Amber 600) */
+  --color-kontrol-chart: #d97706;/* Kontras grafik untuk Kolam A (Warm Amber) */
   --color-kontrol-bg: #f8fafc;
   --color-kontrol-border: #cbd5e1;
 
@@ -61,12 +60,12 @@
   --status-danger-bg: #fef2f2;
   --status-danger-border: #fecaca;
 
-  --status-info: #4649e5;
-  --status-info-bg: #eeeeff;
-  --status-info-border: #c7c8fe;
+  --status-info: #4a74a7;
+  --status-info-bg: #edf4fa;
+  --status-info-border: #b8d3ee;
 
   /* 6. TYPOGRAPHY SCALE */
-  --font-sans: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif;
+  --font-sans: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif;
   --font-mono: 'JetBrains Mono', 'SFMono-Regular', Consolas, 'Liberation Mono', Menlo, monospace;
 
   --text-xs: 0.75rem;      /* 12px */
@@ -95,11 +94,11 @@
   --radius-md: 8px;
   --radius-lg: 12px;
 
-  /* 9. SHADOW TOKENS (Minimalist Enterprise Elevation tinted with Indigo 950) */
+  /* 9. SHADOW TOKENS (Minimalist Elevation tinted with Midnight Navy #081426) */
   --shadow-none: none;
-  --shadow-xs: 0 1px 2px 0 rgba(27, 28, 75, 0.04);
-  --shadow-sm: 0 1px 3px 0 rgba(27, 28, 75, 0.06), 0 1px 2px -1px rgba(27, 28, 75, 0.03);
-  --shadow-md: 0 4px 12px -2px rgba(27, 28, 75, 0.08), 0 2px 4px -2px rgba(27, 28, 75, 0.04);
+  --shadow-xs: 0 1px 2px 0 rgba(8, 20, 38, 0.04);
+  --shadow-sm: 0 1px 3px 0 rgba(8, 20, 38, 0.06), 0 1px 2px -1px rgba(8, 20, 38, 0.03);
+  --shadow-md: 0 4px 12px -2px rgba(8, 20, 38, 0.08), 0 2px 4px -2px rgba(8, 20, 38, 0.04);
 }
 
 /* ==========================================================================
@@ -177,8 +176,12 @@ body {
 
 .ant-card-head {
   border-bottom: 1px solid var(--border-subtle) !important;
-  padding: 0 var(--space-5) !important;
-  min-height: 48px !important;
+  padding: 0 var(--space-6) !important;
+  min-height: 54px !important;
+}
+
+.ant-card-body {
+  padding: var(--space-6) !important;
 }
 
 .ant-card-head-title {
@@ -197,12 +200,13 @@ body {
   background: var(--bg-surface);
   border: 1px solid var(--border-subtle);
   border-radius: var(--radius-lg);
-  padding: var(--space-5);
+  padding: var(--space-5) 22px;
   box-shadow: var(--shadow-xs);
   height: 100%;
   display: flex;
   flex-direction: column;
   justify-content: space-between;
+  gap: var(--space-2);
   transition: border-color 0.15s ease, box-shadow 0.15s ease;
 }
 
@@ -241,7 +245,8 @@ body {
   align-items: flex-start;
   flex-wrap: wrap;
   gap: var(--space-4);
-  padding-bottom: var(--space-4);
+  padding-bottom: var(--space-5);
+  margin-bottom: var(--space-1);
   border-bottom: 1px solid var(--border-subtle);
 }
 
@@ -366,7 +371,7 @@ body {
   border: 1px solid #fcd34d;
   border-left: 4px solid #d97706;
   border-radius: var(--radius-lg);
-  box-shadow: 0 12px 28px -4px rgba(27, 28, 75, 0.16), 0 4px 10px -2px rgba(27, 28, 75, 0.08);
+  box-shadow: 0 12px 28px -4px rgba(15, 41, 51, 0.16), 0 4px 10px -2px rgba(15, 41, 51, 0.08);
   padding: 14px 16px;
   animation: sfFloatIn 0.22s cubic-bezier(0.16, 1, 0.3, 1);
 }
@@ -436,19 +441,19 @@ body {
 
 .ant-table-thead > tr > th {
   background: var(--brand-50) !important;
-  color: var(--brand-900) !important;
+  color: var(--brand-800) !important;
   font-size: var(--text-xs) !important;
   font-weight: 600 !important;
   text-transform: uppercase;
   letter-spacing: 0.03em;
   border-bottom: 1px solid var(--brand-200) !important;
-  padding: 10px 12px !important;
+  padding: 12px 14px !important;
 }
 
 .ant-table-tbody > tr > td {
   font-size: var(--text-sm) !important;
   color: var(--text-primary) !important;
-  padding: 10px 12px !important;
+  padding: 12px 14px !important;
   border-bottom: 1px solid var(--border-subtle) !important;
 }
 
@@ -456,14 +461,14 @@ body {
   background: var(--bg-subtle) !important;
 }
 
-/* Chart Container Safety (Prevent Clipping) */
+/* Chart Container Safety (Prevent Clipping & Comfortable Breathing Room) */
 .sf-chart-box {
   width: 100%;
   min-width: 0;
   overflow: hidden;
   border: 1px solid var(--border-subtle);
   border-radius: var(--radius-md);
-  padding: var(--space-3) var(--space-4) var(--space-2);
+  padding: var(--space-4) 18px var(--space-3);
   background: var(--bg-surface);
 }
 
@@ -481,10 +486,10 @@ body {
   display: flex;
   align-items: center;
   gap: var(--space-3);
-  padding: 12px 16px;
+  padding: 14px 18px;
   border-radius: var(--radius-md);
   font-size: var(--text-sm);
-  line-height: 1.5;
+  line-height: 1.55;
   transition: all 0.2s ease;
 }
 
@@ -515,11 +520,11 @@ body {
 .sf-status-banner-info {
   background: var(--status-info-bg);
   border: 1px solid var(--status-info-border);
-  color: #1e1b4b;
+  color: #142a44;
 }
 
 .sf-status-banner-info .sf-status-icon {
-  color: var(--brand-600);
+  color: var(--status-info);
   font-size: 16px;
   flex-shrink: 0;
 }
@@ -574,11 +579,11 @@ body {
 }
 .ant-alert-info .ant-alert-message,
 .ant-alert-info .ant-alert-description {
-  color: #1e1b4b !important;
+  color: #142a44 !important;
   font-weight: 500;
 }
 .ant-alert-info .ant-alert-icon {
-  color: var(--brand-600) !important;
+  color: var(--status-info) !important;
 }
 
 .ant-alert-error {
@@ -599,10 +604,63 @@ body {
    ========================================================================== */
 
 /* 5-Column Sensor Telemetry Grid */
+.sf-pond-toolbar-card .ant-card-body {
+  padding: 12px 16px !important;
+}
+
+.sf-pond-toolbar {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px 10px;
+}
+
+.sf-pond-toolbar__tabs {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+
+.sf-pond-toolbar__tabs .ant-btn {
+  min-height: 32px;
+  height: 32px;
+  padding: 0 11px;
+  font-size: 12.5px;
+}
+
+.sf-pond-toolbar__meta {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+
+.sf-pond-toolbar__meta .ant-tag {
+  margin: 0;
+  font-size: 11px;
+  line-height: 20px;
+  padding: 2px 7px;
+}
+
+.sf-pond-toolbar__meta .sf-status-pill {
+  font-size: 11px;
+  padding: 4px 8px;
+  gap: 5px;
+}
+
+.sf-pond-toolbar__meta .ant-btn {
+  min-height: 30px;
+  height: 30px;
+  padding: 0 10px;
+  font-size: 12px;
+}
+
 .sensor-grid {
   display: grid;
   grid-template-columns: repeat(5, minmax(0, 1fr));
-  gap: var(--space-4);
+  gap: 18px;
   width: 100%;
 }
 

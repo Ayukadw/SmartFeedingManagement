@@ -564,7 +564,7 @@ export const StaleDataBanner = ({ timestamp, isFromCache = false, hasNetworkErro
                     </div>
 
                     <Text style={{ color: '#475569', fontSize: 12, display: 'block', marginTop: 4, lineHeight: 1.5 }}>
-                        Menampilkan rekaman terakhir pada <b style={{ color: '#1b1c4b' }}>{info.formattedTime}</b>. Perangkat sensor mungkin sedang tidak mengirim pembaruan baru.
+                        Menampilkan rekaman terakhir pada <b style={{ color: '#081426' }}>{info.formattedTime}</b>. Perangkat sensor mungkin sedang tidak mengirim pembaruan baru.
                     </Text>
 
                     {onRefresh && (
